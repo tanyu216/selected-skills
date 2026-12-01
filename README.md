@@ -133,7 +133,7 @@ npx selected-skills@latest install --platform claude --all --yes
 bash install.sh install --platform claude --scenario general
 ```
 
-支持平台：`claude`、`codex`、`pi`、`opencode`、`cursor`、`grok`、`gemini`、`openclaw`、`hermes`。安装器会按需 clone 上游仓库、处理依赖与 API key，并支持 `update` / `sync` / `uninstall`。按场景或分类安装时会默认带上 `selected-skills` 维护 skill；显式 `--skills` 不会自动加。它是 command-only（`disable-model-invocation: true`），安装后要显式调用 `/selected-skills` 或明确点名，不会自动加载。完整说明见 [tools/docs/INSTALL.md](tools/docs/INSTALL.md)。
+支持平台：`claude`、`codex`、`pi`、`opencode`、`cursor`、`grok`、`gemini`、`openclaw`、`hermes`。安装器会按需 clone 上游仓库、处理依赖与 API key，并支持 `update` / `sync` / `uninstall`。按场景或分类安装时会默认带上 `selected-skills` 维护 skill；显式 `--skills` 不会自动加。它是 command-only（`disable-model-invocation: true`），安装后要显式调用 `/selected-skills` 或明确点名，不会自动加载。更新/升级前先刷新安装器（`npx -y selected-skills@latest`、升级全局包，或源码 checkout 里 `git pull --ff-only`），`update` 本身只拉取上游 skill 仓库。安装或更新后用 `selected-skills check` 检查 CLI 依赖、key 与 claude/codex/pi 的 hooks/extension 配置。完整说明见 [tools/docs/INSTALL.md](tools/docs/INSTALL.md)。
 
 ## 容器化安装验证与 CI/CD
 

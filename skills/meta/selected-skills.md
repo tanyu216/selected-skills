@@ -11,7 +11,7 @@ summary: 仅由用户显式调用的维护入口，负责更新、安装、卸�
 
 ## 用途
 
-维护由 `selected-skills` 安装器管理的 skill：查看已安装列表、按场景/分类/精确名称安装、检查并更新上游、卸载、同步合集、修复断链，以及排查 `~/.selected-skills/state.json` 与日志。它是安装器内置的本地 skill，场景或分类安装时默认带上，但只在用户显式调用 `/selected-skills` 或明确点名时触发。
+维护由 `selected-skills` 安装器管理的 skill：查看已安装列表、按场景/分类/精确名称安装、检查并更新上游、卸载、同步合集、修复断链，以及排查 `~/.selected-skills/state.json` 与日志。安装或更新后用 `check` 检查 CLI 依赖、key 与 claude/codex/pi 的 hooks/extension 配置。它是安装器内置的本地 skill，场景或分类安装时默认带上，但只在用户显式调用 `/selected-skills` 或明确点名时触发。
 
 ## 适用 / 不适用
 
@@ -29,7 +29,10 @@ summary: 仅由用户显式调用的维护入口，负责更新、安装、卸�
 - 它是 command-only：SKILL.md 带 `disable-model-invocation: true`，只由用户显式调用，不自动发现或加载。
 - 允许卸载；卸载后下次场景/分类安装会补回，要彻底移除需避免再用这两类安装。
 - 来源是安装器包内的 `tools/runtime-skills/selected-skills`，不走 GitHub 克隆，离线可用。
-- `state.json` 是 update/uninstall 的唯一依据；不要手改，损坏时用同目录的 `state.json.bak` 恢复。
+- 更新/升级前先拉取最新安装器：`npx -y selected-skills@latest`、升级全局包，或在源码 checkout 里 `git pull --ff-only`；`update` 本身只刷新上游 skill 仓库。
+- 安装/更新后跑 `selected-skills check`：依赖缺失按 `dependencies.json` 补装，key 缺失用 `pending-keys.sh` 占位，hooks 缺失按对应 skill 的安装流程处理，不要静默写。
+- `update` / `sync` / `uninstall` 都支持 `--dry-run`；`sync --prune` 默认跳过用户改过的目标；`install --refresh` 会刷新已有缓存；`list --installed` 显示每条安装的 scope/dir/method。
+- `state.json` 是 update/uninstall 的唯一依据；同一平台的 global、project、custom 安装按目录并存；不要手改，损坏时用同目录的 `state.json.bak` 恢复。
 
 ## 来源
 

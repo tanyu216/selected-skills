@@ -36,6 +36,6 @@ assert_contains "$BACKUP/SKILL.md" "LOCAL-CHANGE" "备份保留被覆盖前的�
 leftovers="$(find "$HOME" "$SELECTED_SKILLS_HOME" -name '.selected-skills-tmp-*' 2>/dev/null | wc -l | tr -d ' ')"
 assert_eq "$leftovers" "0" "没有临时目录残留"
 
-assert_json_eq "$SELECTED_SKILLS_HOME/state.json" "d.skills.pdf.platforms.claude.method" "copy" "state 仍然指向 copy 安装"
+assert_json_eq "$SELECTED_SKILLS_HOME/state.json" "d.skills.pdf.platforms.claude[0].method" "copy" "state 仍然指向 copy 安装"
 
 finish_suite

@@ -8,14 +8,15 @@ import { PLATFORM_NAMES, detectPlatforms, getPlatform } from './platforms.js';
 import { installSkills } from './install.js';
 import { installDependencies, collectDependencies, collectKeys } from './deps.js';
 import { configureKeys, pendingKeysLocation } from './keys.js';
-import { loadState, saveState, withLock, recordInstall, logsRoot, pruneBackups, backupsRoot } from './state.js';
+import { loadState, saveState, withLock, recordInstall, eachInstallation, logsRoot, pruneBackups, backupsRoot } from './state.js';
 import { splitFrontmatter } from './frontmatter.js';
 import { updateInstallations, syncCollections, uninstall, checkUpdates } from './update.js';
 import { runWizard } from './wizard.js';
 import { isTTY, confirm, closePrompt } from './prompt.js';
 import { parseList, ensureDir, writeFileAtomic, commandExists, dataHome, homeDir, localSkillDir } from './util.js';
 import { repoCommit, repoDir } from './git.js';
-import { installReport, listReport, doctorReport } from './report.js';
+import { installReport, listReport, doctorReport, checkReport } from './report.js';
+import { checkInstalledSkills } from './checks.js';
 
 function colorEnabled(options) {
   return !options.noColor && process.stdout.isTTY;
@@ -163,6 +164,7 @@ async function commandInstall(options) {
       dryRun,
       force: Boolean(options.force),
       offline: Boolean(options.offline),
+      refresh: Boolean(options.refresh),
       includeCollections: Boolean(opts.includeCollections),
       existingState: state,
       onProgress: ({ slug, platform, dir }) => {
@@ -200,6 +202,8 @@ async function commandInstall(options) {
           license: item.license
         }, item.platform, {
           dir: item.dir,
+          scope: item.scope,
+          cwd: item.cwd,
           method: item.method,
           sourceHash: item.sourceHash,
           installedHash: item.installedHash,
@@ -262,15 +266,31 @@ function commandList(options) {
   if (options.installed) {
     const state = loadState();
     const known = new Set(entries.map((entry) => entry.slug));
+    const installationsOf = (record) => eachInstallation(record)
+      .map(({ platform, info }) => ({
+        platform,
+        scope: info.scope || 'unknown',
+        dir: info.dir,
+        method: info.method || 'copy',
+        installedAt: info.installedAt || ''
+      }))
+      .sort((a, b) => `${a.platform}/${a.scope}/${a.dir}`.localeCompare(`${b.platform}/${b.scope}/${b.dir}`));
+
     entries = entries.filter((entry) => state.skills[entry.slug]);
+    for (const entry of entries) {
+      entry.installations = installationsOf(state.skills[entry.slug]);
+    }
     for (const record of Object.values(state.skills)) {
       if (known.has(record.slug) || categoryFilter.length) continue;
+      const installations = installationsOf(record);
+      if (installations.length === 0) continue;
       entries.push({
         slug: record.slug,
         name: record.name || record.slug,
         category: 'installed',
         summary: record.source || '',
-        kind: record.kind || 'skill'
+        kind: record.kind || 'skill',
+        installations
       });
     }
   }
@@ -285,7 +305,11 @@ async function commandUpdate(options) {
   const run = async () => {
     const result = await updateInstallations({
       platforms,
+      scope: options.scope?.[0] || null,
+      cwd: options.cwd?.[0] || null,
+      dest: options.dest?.[0] || null,
       check: Boolean(options.check),
+      dryRun: Boolean(options.dryRun),
       force: Boolean(options.force),
       repair: Boolean(options.repair),
       prune: Boolean(options.prune),
@@ -293,19 +317,21 @@ async function commandUpdate(options) {
       keepLocal: Boolean(options.keepLocal),
       state
     });
-    await pruneBackups(3);
+    if (!options.dryRun) await pruneBackups(3);
     if (options.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
-      console.log('更新结果');
-      for (const item of result.updated) console.log(`  updated ${item.slug}@${item.platform}: ${item.dir}`);
+      console.log(result.dryRun ? '更新计划（dry-run）' : '更新结果');
+      if (result.dryRun) console.log('  基于现有缓存，不 fetch、不写盘');
+      for (const item of result.updated) console.log(`  ${item.dryRun ? 'would update' : 'updated'} ${item.slug}@${item.platform}: ${item.dir}`);
+      for (const item of result.removed) console.log(`  ${item.dryRun ? 'would remove' : 'removed'} ${item.slug}@${item.platform}: ${item.dir}`);
       for (const item of result.skipped) console.log(`  skipped ${item.slug}@${item.platform || ''}: ${item.reason}`);
       for (const item of result.broken) console.log(`  broken ${item.slug}: 上游路径消失`);
       for (const item of result.userModified) console.log(`  modified ${item.slug}@${item.platform}: ${item.dir}（--force 覆盖）`);
       for (const item of result.failed) console.log(`  failed ${item.slug}${item.platform ? `@${item.platform}` : ''}: ${item.error}`);
       for (const item of result.repos) if (item.warning) console.log(`  warn ${item.repo}: ${item.warning}`);
       if (options.check) {
-        if (result.updates.length === 0) console.log('  没有可用更新');
+        if (result.updates.length === 0) console.log(result.dryRun ? '  dry-run 不 fetch，未检查上游更新' : '  没有可用更新');
         for (const item of result.updates) console.log(`  update ${item.repo}: ${item.local} -> ${item.remote}`);
       }
     }
@@ -319,21 +345,40 @@ async function commandSync(options) {
   const platforms = options.platform ? resolvePlatforms(options, { allowDetected: false }) : null;
   const state = loadState();
   const run = async () => {
-    const updated = await updateInstallations({ platforms, force: Boolean(options.force), prune: Boolean(options.prune), keepLocal: Boolean(options.keepLocal), offline: Boolean(options.offline), state });
-    const synced = await syncCollections({ platforms, prune: Boolean(options.prune), state });
-    await pruneBackups(3);
+    const updated = await updateInstallations({
+      platforms,
+      scope: options.scope?.[0] || null,
+      cwd: options.cwd?.[0] || null,
+      dest: options.dest?.[0] || null,
+      dryRun: Boolean(options.dryRun),
+      force: Boolean(options.force),
+      prune: Boolean(options.prune),
+      keepLocal: Boolean(options.keepLocal),
+      offline: Boolean(options.offline),
+      state
+    });
+    const synced = await syncCollections({
+      platforms,
+      prune: Boolean(options.prune),
+      force: Boolean(options.force),
+      dryRun: Boolean(options.dryRun),
+      state
+    });
+    if (!options.dryRun) await pruneBackups(3);
     if (options.json) {
       console.log(JSON.stringify({ updated, synced }, null, 2));
     } else {
-      console.log(`update: ${updated.updated.length} 个更新, ${updated.broken.length} 个断链, ${updated.failed.length} 个失败`);
+      const prefix = options.dryRun ? 'dry-run ' : '';
+      console.log(`${prefix}update: ${updated.updated.length} 个更新, ${updated.removed.length} 个移除, ${updated.broken.length} 个断链, ${updated.failed.length} 个失败`);
       for (const item of updated.broken) console.log(`  broken ${item.slug}: 上游路径消失`);
-      console.log(`sync: ${synced.added.length} 个新增, ${synced.removed.length} 个移除, ${synced.failed.length} 个失败`);
+      console.log(`${prefix}sync: ${synced.added.length} 个新增, ${synced.removed.length} 个移除, ${synced.skipped.length} 个跳过, ${synced.failed.length} 个失败`);
       for (const item of updated.repos) {
         if (item.warning) console.log(`  warn ${item.repo}: ${item.warning}`);
         if (item.skipped) console.log(`  skipped ${item.repo}: ${item.skipped}`);
       }
-      for (const item of synced.added) console.log(`  added ${item.slug}@${item.platform}`);
-      for (const item of synced.removed) console.log(`  removed ${item.slug}@${item.platform}`);
+      for (const item of synced.added) console.log(`  ${item.dryRun ? 'would add' : 'added'} ${item.slug}@${item.platform}: ${item.dir}`);
+      for (const item of synced.removed) console.log(`  ${item.dryRun ? 'would remove' : 'removed'} ${item.slug}@${item.platform}: ${item.dir}`);
+      for (const item of synced.skipped) console.log(`  skipped ${item.slug}@${item.platform}: ${item.reason}`);
       for (const item of synced.failed) console.log(`  failed ${item.slug || ''}: ${item.error}`);
     }
     return (updated.failed.length + synced.failed.length) ? 1 : 0;
@@ -375,11 +420,16 @@ async function commandDoctor(options) {
       } catch (error) {
         warnings.push(`内置 skill 路径无效: ${record.slug} (${error.message})`);
       }
-      continue;
+    } else {
+      const sourceDir = record.path ? path.join(repoDir(record.repo), record.path) : repoDir(record.repo);
+      if (fs.existsSync(repoDir(record.repo)) && !fs.existsSync(path.join(sourceDir, 'SKILL.md'))) {
+        warnings.push(`上游路径不存在: ${record.slug} (${record.repo}/${record.path || '.'})`);
+      }
     }
-    const sourceDir = record.path ? path.join(repoDir(record.repo), record.path) : repoDir(record.repo);
-    if (fs.existsSync(repoDir(record.repo)) && !fs.existsSync(path.join(sourceDir, 'SKILL.md'))) {
-      warnings.push(`上游路径不存在: ${record.slug} (${record.repo}/${record.path || '.'})`);
+    for (const { platform, info } of eachInstallation(record)) {
+      if (!fs.existsSync(path.join(info.dir, 'SKILL.md'))) {
+        warnings.push(`已安装目标不存在: ${record.slug}@${platform} (${info.dir})`);
+      }
     }
   }
   for (const [name, extra] of Object.entries(loadExtraSources())) {
@@ -415,21 +465,50 @@ async function commandDoctor(options) {
   return unresolved.length ? 1 : 0;
 }
 
+async function commandCheck(options) {
+  const state = loadState();
+  const platforms = options.platform ? resolvePlatforms(options, { allowDetected: false }) : null;
+  const skills = parseList(options.skills);
+  const result = await checkInstalledSkills(state, {
+    platforms,
+    scope: options.scope?.[0] || null,
+    cwd: options.cwd?.[0] || null,
+    dest: options.dest?.[0] || null,
+    skills: skills.length ? skills : null
+  });
+  checkReport(result, { json: Boolean(options.json) });
+  const missing = result.missingInstalled.length > 0
+    || result.dependencies.some((item) => item.status === 'missing')
+    || result.platform.some((item) => item.status === 'missing');
+  return missing ? 1 : 0;
+}
+
 async function commandUninstall(options) {
   requireNonInteractiveConsent(options, 'uninstall');
   if (!options.all && !options.skills) throw new Error('请指定 --skills 或 --all');
   const platforms = options.platform ? resolvePlatforms(options, { allowDetected: false }) : null;
   const state = loadState();
   const skills = parseList(options.skills);
-  if (!options.yes && isTTY()) {
+  if (!options.dryRun && !options.yes && isTTY()) {
     if (!await confirm(`确认卸载 ${options.all ? '全部' : skills.join(', ')}？`)) return 0;
   }
   const run = async () => {
-    const result = await uninstall({ platforms, skills, all: Boolean(options.all), force: Boolean(options.force), state });
-    if (options.purgeBackups) await fs.promises.rm(backupsRoot(), { recursive: true, force: true });
+    const result = await uninstall({
+      platforms,
+      skills,
+      all: Boolean(options.all),
+      force: Boolean(options.force),
+      dryRun: Boolean(options.dryRun),
+      scope: options.scope?.[0] || null,
+      cwd: options.cwd?.[0] || null,
+      dest: options.dest?.[0] || null,
+      state
+    });
+    if (options.purgeBackups && !options.dryRun) await fs.promises.rm(backupsRoot(), { recursive: true, force: true });
     if (options.json) console.log(JSON.stringify(result, null, 2));
     else {
-      for (const item of result.removed) console.log(`removed ${item.slug}@${item.platform}: ${item.dir}`);
+      if (result.dryRun) console.log('卸载计划（dry-run）');
+      for (const item of result.removed) console.log(`${item.dryRun ? 'would remove' : 'removed'} ${item.slug}@${item.platform}: ${item.dir}`);
       for (const item of result.skipped) console.log(`skipped ${item.slug}@${item.platform}: ${item.reason}`);
       for (const item of result.failed) console.log(`failed ${item.slug}@${item.platform}: ${item.error}`);
     }
@@ -457,6 +536,7 @@ export async function main(argv = process.argv.slice(2)) {
       case 'update': return await commandUpdate(options);
       case 'sync': return await commandSync(options);
       case 'doctor': return await commandDoctor(options);
+      case 'check': return await commandCheck(options);
       case 'uninstall': return await commandUninstall(options);
       default:
         console.error(`未知命令: ${command}\n`);

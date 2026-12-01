@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { parseArgs } from '../scripts/cli.js';
 
 test('parses commands, values and booleans', () => {
-  const parsed = parseArgs(['install', '--platform', 'claude,codex', '--all', '--dry-run', '--skills=tavily-search']);
+  const parsed = parseArgs(['install', '--platform', 'claude,codex', '--all', '--dry-run', '--refresh', '--skills=tavily-search']);
   assert.equal(parsed.command, 'install');
   assert.deepEqual(parsed.options.platform, ['claude,codex']);
   assert.equal(parsed.options.all, true);
   assert.equal(parsed.options.dryRun, true);
+  assert.equal(parsed.options.refresh, true);
   assert.deepEqual(parsed.options.skills, ['tavily-search']);
 });
 

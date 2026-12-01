@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { packagePath } from './util.js';
 
 const BOOLEAN_FLAGS = new Set([
-  'all', 'yes', 'dry-run', 'force', 'offline', 'include-collections', 'collections', 'no-deps',
+  'all', 'yes', 'dry-run', 'force', 'offline', 'refresh', 'include-collections', 'collections', 'no-deps',
   'prune', 'repair', 'check', 'check-updates', 'json', 'no-color', 'strict-scenarios', 'installed',
   'help', 'version', 'verbose', 'keep-local', 'verify', 'purge-backups'
 ]);
@@ -72,10 +72,11 @@ export function helpText() {
 用法:
   selected-skills install [选项]
   selected-skills list [--category <分类>] [--installed] [--json]
-  selected-skills update [--platform <平台>] [--check] [--repair] [--prune] [--yes]
-  selected-skills sync --collections [--prune] [--yes]
+  selected-skills update [--platform <平台>] [--scope global|project] [--cwd <dir>] [--dest <dir>] [--check] [--repair] [--prune] [--dry-run] [--yes]
+  selected-skills sync --collections [--prune] [--dry-run] [--yes]
   selected-skills doctor [--check-updates] [--json]
-  selected-skills uninstall [--platform <平台>] [--skills a,b | --all] [--yes]
+  selected-skills check [--platform <平台>] [--scope global|project] [--cwd <dir>] [--dest <dir>] [--skills a,b] [--json]
+  selected-skills uninstall [--platform <平台>] [--scope global|project] [--cwd <dir>] [--dest <dir>] [--skills a,b | --all] [--dry-run] [--yes]
 
 安装选项:
   --platform <a,b|all>        目标平台: claude,codex,pi,opencode,cursor,grok,gemini,openclaw,hermes
@@ -95,6 +96,7 @@ export function helpText() {
   --dry-run                   只打印计划，不联网、不写盘
   --force                     覆盖已存在的目标（先备份）
   --offline                   只使用本地缓存
+  --refresh                   从上游刷新缓存后再安装（已有缓存也 fetch/reset）
   --strict-scenarios          场景有未解析项时失败
   --json                      输出机器可读 JSON
   --no-color                  关闭颜色

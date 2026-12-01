@@ -70,6 +70,9 @@ selected-skills install --platform claude --all --yes
 # 精确指定
 selected-skills install --platform claude --skills tavily-search,playwright-cli
 
+# 已有缓存但上游新增了 skill：先刷新缓存
+selected-skills install --platform claude --skills <slug> --refresh
+
 # 展开合集（会一次安装大量子 skill）
 selected-skills install --platform claude --all --include-collections --yes
 
@@ -83,6 +86,8 @@ selected-skills install --platform claude --all --dry-run
 合集包（`mattpocock-skills`、`awesome-gamedev-agent-skills`、`meerkat-taskpanel`、`knowledge-work-plugins-data`、`claude-trading-skills`）默认不展开，需要显式加 `--include-collections`。
 
 按 `--scenario` 或 `--category` 安装时会默认附带 `selected-skills` 维护 skill；显式 `--skills` 保持精确安装，不会自动添加。它随安装包本地复制，不需要额外 clone，离线也能用。它是 command-only（`disable-model-invocation: true`），安装后需要显式调用 `/selected-skills` 或明确点名，不会自动发现或加载。
+
+`list --installed` 会为每个 skill 列出所有安装位置（`platform/scope/dir/method`），同一 skill 的 global、project、custom 记录会分别显示。
 
 ## 依赖与 key
 
@@ -107,7 +112,46 @@ selected-skills install --platform claude --all --dry-run
 
 CI 可用 `--key TAVILY_API_KEY=...` 显式传入，但注意命令行参数可能在进程列表中短暂可见。
 
+### 依赖与平台检查
+
+安装或更新后运行只读检查：
+
+```bash
+selected-skills check --platform claude --skills tavily-search
+selected-skills check --platform claude,codex,pi --skills coding-init
+selected-skills check --skills <slug> --scope project --cwd ../myapp
+selected-skills check --json
+```
+
+`check` 会报告：
+
+- `dependencies.json` 里声明的 CLI/运行时依赖是否可用（如 `tavily-search` → `tavily-cli`）；
+- 相关 key 的环境变量是否存在，缺失时指向 `~/.selected-skills/pending-keys.sh`；
+- `platformChecks` 里声明的平台特性：Claude 的 `settings.json` hooks、Codex 的 `hooks.json`（还需在 `/hooks` 信任）、pi 的 extension 文件；
+- `manualHints` 里的手动步骤。
+
+它不会安装依赖、写 hooks 或修改 state。缺失依赖时重新执行 `install --skills <slug> --yes` 让安装器按清单补装；hooks 走对应 skill 自己的初始化流程。
+
 ## 升级、同步与卸载
+
+更新已安装 skill 前，先刷新安装器本身；目录、场景和内置 skill 随安装器包发布，`update` 只拉取上游 skill 仓库：
+
+```bash
+# 先看当前版本和最新版本
+selected-skills --version
+npm view selected-skills version
+
+# npx 用户：直接取最新包（推荐）
+npx -y selected-skills@latest update --yes
+
+# 全局 CLI 用户：先升级
+npm i -g selected-skills@latest
+selected-skills update --yes
+
+# 源码 checkout：在仓库根目录先拉，再用新进程跑 CLI
+git pull --ff-only
+node tools/bin/selected-skills.js update --yes
+```
 
 ```bash
 # 只检查上游是否有更新
@@ -116,6 +160,16 @@ selected-skills update --check
 # 刷新已安装的 skill（copy 平台重新复制；link 平台自动跟随源）
 selected-skills update --yes
 
+# 只更新某个作用域 / 项目 / 自定义目录
+selected-skills update --platform claude --scope project --cwd ../myapp --yes
+selected-skills update --platform claude --dest ~/.claude/skills --yes
+
+# 只看计划：不 fetch、不写盘
+selected-skills update --platform claude --dry-run
+
+# 更新后检查新版本引入的依赖、key 与平台 hooks
+selected-skills check --platform claude
+
 # 目标被删掉时重建
 selected-skills update --repair --yes
 
@@ -123,29 +177,39 @@ selected-skills update --repair --yes
 selected-skills sync --collections --yes
 selected-skills sync --collections --prune --yes
 
+# 只看会加/删什么
+selected-skills sync --collections --prune --dry-run
+
 # 卸载
 selected-skills uninstall --platform claude --skills tavily-search --yes
 selected-skills uninstall --all --yes
+
+# 只看会删什么
+selected-skills uninstall --platform claude --skills tavily-search --dry-run
+
+# 同一 skill 同时装在全局和项目里时，只删其中一份
+selected-skills uninstall --platform claude --skills vue --scope global --yes
+selected-skills uninstall --platform claude --skills vue --scope project --cwd ../myapp --yes
 
 # 体检
 selected-skills doctor
 selected-skills doctor --check-updates --json
 ```
 
-`update` 不会覆盖被用户改过的目标：默认跳过，`--force` 会先备份到 `~/.selected-skills/backups/` 再覆盖。
+`update` 不会覆盖被用户改过的目标：默认跳过，`--force` 会先备份到 `~/.selected-skills/backups/` 再覆盖。`sync --prune` 同样会跳过用户修改过的目标；确认丢弃时加 `--force`。`--dry-run` 不写盘，只打印计划。
 
 ## 运行时目录
 
 ```text
 ~/.selected-skills/                    # 可用 SELECTED_SKILLS_HOME 覆盖
 ├── sources/github.com/<owner>/<repo>/ # 每个上游仓库只 clone 一次
-├── state.json                         # 已安装 skill、平台、commit、内容 hash
+├── state.json                         # 已安装 skill、平台、作用域、目录、内容 hash
 ├── backups/<platform>/<slug>-<ts>/    # --force 覆盖前的备份
 ├── pending-keys.sh                    # 跳过的 key 配置示例，0600
 └── logs/last-install.json             # 最近一次安装日志
 ```
 
-`state.json` 是卸载与更新判断的依据；不要手动编辑。内置的 `selected-skills` 在 state 里记为 `repo: "local"`，`update` 会随安装包版本重新复制，`uninstall` 与其他 skill 一样处理。它的 SKILL.md 带 `disable-model-invocation: true`，只由用户显式调用。
+`state.json` 是卸载与更新判断的依据；不要手动编辑。`platforms.<platform>` 是安装记录数组，同一平台可同时存在 global、多个 project 和 custom 目录；`update` / `uninstall` 默认处理全部匹配记录，也可加 `--scope`、`--cwd`、`--dest` 只处理其中一份。内置的 `selected-skills` 在 state 里记为 `repo: "local"`，`update` 会随安装包版本重新复制，`uninstall` 与其他 skill 一样处理。它的 SKILL.md 带 `disable-model-invocation: true`，只由用户显式调用。
 
 ## 故障排查
 

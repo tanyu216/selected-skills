@@ -111,6 +111,9 @@ export function listReport(entries, { json = false } = {}) {
     for (const item of items) {
       const kind = item.kind && item.kind !== 'skill' ? ` [${item.kind}]` : '';
       console.log(`  ${item.slug}${kind} — ${item.summary || item.name}`);
+      for (const installation of item.installations || []) {
+        console.log(`      ${installation.platform}/${installation.scope}  ${installation.method}  ${installation.dir}`);
+      }
     }
   }
 }
@@ -136,4 +139,45 @@ export function doctorReport(payload, { json = false } = {}) {
     console.log('  可更新仓库:');
     for (const item of payload.updates) console.log(`    ${item.repo}: ${item.local} -> ${item.remote}`);
   }
+}
+
+export function checkReport(payload, { json = false } = {}) {
+  if (json) {
+    console.log(JSON.stringify(payload, null, 2));
+    return payload;
+  }
+
+  console.log('依赖与平台检查');
+  console.log(`  已检查 skill: ${payload.skills.length ? payload.skills.join(', ') : '无'}`);
+  if (payload.missingInstalled.length) {
+    console.log(`  未安装/未匹配: ${payload.missingInstalled.join(', ')}`);
+  }
+
+  console.log('  依赖');
+  if (!payload.dependencies.length) console.log('    (无声明依赖)');
+  for (const item of payload.dependencies) {
+    console.log(`    ${item.id} (${item.label}): ${item.status}${item.detail ? ` — ${item.detail}` : ''}`);
+  }
+
+  console.log('  Keys');
+  if (!payload.keys.length) console.log('    (无声明 key)');
+  for (const item of payload.keys) {
+    console.log(`    ${item.env}: ${item.status}`);
+  }
+  const missingKeys = payload.keys.filter((item) => item.status === 'missing');
+  if (missingKeys.length) console.log(`    缺失的占位符见 ${payload.pendingKeys}`);
+
+  console.log('  平台特性');
+  if (!payload.platform.length) console.log('    (无声明平台特性)');
+  for (const item of payload.platform) {
+    const where = item.matched?.file || item.files.map((file) => file.file).join(' / ');
+    console.log(`    ${item.slug} / ${item.label} @ ${item.platform}: ${item.status}${where ? ` — ${where}` : ''}`);
+    if (item.status === 'missing' && item.note) console.log(`      ${item.note}`);
+  }
+
+  if (payload.hints.length) {
+    console.log('  提示');
+    for (const item of payload.hints) console.log(`    [${item.slug}] ${item.hint}`);
+  }
+  return payload;
 }

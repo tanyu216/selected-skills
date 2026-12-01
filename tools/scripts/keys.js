@@ -9,6 +9,10 @@ function keyPresent(key) {
   return false;
 }
 
+export async function checkKey(key) {
+  return keyPresent(key) || await keyCheck(key);
+}
+
 async function keyCheck(key) {
   if (!key.check || key.check.length === 0) return false;
   const result = await run(key.check[0], key.check.slice(1), { timeout: 30_000 });

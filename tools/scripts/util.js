@@ -32,10 +32,10 @@ export function dataHome() {
   return process.env.SELECTED_SKILLS_HOME || path.join(homeDir(), '.selected-skills');
 }
 
-export function expandHome(value) {
+export function expandHome(value, home = homeDir()) {
   if (!value) return value;
-  if (value === '~') return homeDir();
-  if (value.startsWith('~/') || value.startsWith('~\\')) return path.join(homeDir(), value.slice(2));
+  if (value === '~') return home;
+  if (value.startsWith('~/') || value.startsWith('~\\')) return path.join(home, value.slice(2));
   return value;
 }
 

@@ -17,6 +17,9 @@ expect_exit 0 "按场景安装 general" \
 assert_json_eq "$WS/last.out" "d.installed.length" "13" "general 场景包含 13 个 skill"
 assert_json_eq "$WS/last.out" "d.failed.length" "0" "场景内所有来源均可解析"
 
+expect_exit 0 "list --installed --json" installer list --installed --json
+assert_json_eq "$WS/last.out" "Array.isArray(d[0].installations)" "true" "list --installed 包含安装位置"
+
 expect_exit 0 "重复 slug 自动去重" \
   installer install --skills pdf,pdf,docx,pdf --platform cursor --no-deps --yes --offline --json
 assert_json_eq "$WS/last.out" "d.installed.length" "2" "重复 slug 只安装一次"

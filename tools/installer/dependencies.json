@@ -109,6 +109,28 @@
     "optuna": ["optuna"],
     "tradingagents": ["tradingagents"]
   },
+  "platformChecks": {
+    "coding-init": [
+      {
+        "id": "worktree-hooks",
+        "label": "Meerkat worktree guard hooks",
+        "platforms": {
+          "claude": {
+            "user": { "file": "~/.claude/settings.json", "jsonPath": ["hooks"] },
+            "project": { "file": ".claude/settings.json", "jsonPath": ["hooks"] }
+          },
+          "codex": {
+            "user": { "file": "~/.codex/hooks.json" },
+            "project": { "file": ".codex/hooks.json" }
+          },
+          "pi": {
+            "user": { "file": "~/.pi/agent/extensions/meerkat-worktree-guard.ts" }
+          }
+        },
+        "note": "由 coding-init 写入；Codex 需在 /hooks 信任，pi 使用 extension。"
+      }
+    ]
+  },
   "collectionRequires": {
     "meerkat-taskpanel": ["meerkat-taskpanel"]
   },

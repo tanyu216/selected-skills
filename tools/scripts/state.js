@@ -1,9 +1,11 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { dataHome, ensureDirSync, writeFileAtomic, timestamp } from './util.js';
+import { getPlatform } from './platforms.js';
 
-export const STATE_VERSION = 1;
+export const STATE_VERSION = 2;
 
 export function stateFile() {
   return path.join(dataHome(), 'state.json');
@@ -29,12 +31,60 @@ export function stateBackupFile() {
   return `${stateFile()}.bak`;
 }
 
+function inferScope(platformName, slug, dir) {
+  if (!dir) return 'unknown';
+  try {
+    const globalDir = path.join(getPlatform(platformName).global(), slug);
+    return path.resolve(dir) === path.resolve(globalDir) ? 'global' : 'project';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
+ * v1 stored one install per platform as an object. v2 stores an array so the
+ * same skill can be installed globally, in several projects, and to custom
+ * destinations for the same platform.
+ */
+export function normalizePlatforms(record) {
+  if (!record.platforms || typeof record.platforms !== 'object') record.platforms = {};
+  for (const [platformName, value] of Object.entries(record.platforms)) {
+    const list = Array.isArray(value) ? value : value && typeof value === 'object' ? [value] : [];
+    const normalized = [];
+    for (const info of list) {
+      if (!info || typeof info !== 'object' || !info.dir) continue;
+      normalized.push({
+        ...info,
+        scope: info.scope || inferScope(platformName, record.slug, info.dir),
+        cwd: info.cwd ?? null
+      });
+    }
+    if (normalized.length) record.platforms[platformName] = normalized;
+    else delete record.platforms[platformName];
+  }
+  return record;
+}
+
 function parseStateFile(file) {
   const state = JSON.parse(fs.readFileSync(file, 'utf8'));
   if (!state.skills) state.skills = {};
   if (!state.repos) state.repos = {};
-  if (!state.schemaVersion) state.schemaVersion = STATE_VERSION;
+  for (const record of Object.values(state.skills)) normalizePlatforms(record);
+  state.schemaVersion = STATE_VERSION;
   return state;
+}
+
+export function eachInstallation(record) {
+  const result = [];
+  for (const [platform, list] of Object.entries(record.platforms || {})) {
+    if (!Array.isArray(list)) continue;
+    for (const info of list) result.push({ platform, info });
+  }
+  return result;
+}
+
+export function installationCount(record) {
+  return eachInstallation(record).length;
 }
 
 export function loadState() {
@@ -58,6 +108,8 @@ export function loadState() {
 
 export async function saveState(state) {
   const { _corrupt, _recovered, ...clean } = state;
+  clean.schemaVersion = STATE_VERSION;
+  for (const record of Object.values(clean.skills || {})) normalizePlatforms(record);
   try {
     await fsp.copyFile(stateFile(), stateBackupFile());
   } catch { /* first write */ }
@@ -128,16 +180,32 @@ export function recordInstall(state, spec, platformName, details) {
     };
   }
   const record = state.skills[slug];
+  normalizePlatforms(record);
   record.repo = spec.repo;
   record.path = details.path !== undefined ? details.path : spec.path || '';
   record.collection = details.collection || record.collection || null;
-  record.platforms[platformName] = {
+  const list = record.platforms[platformName] || (record.platforms[platformName] = []);
+  const entry = {
     dir: details.dir,
+    scope: details.scope || 'global',
+    cwd: details.cwd ?? null,
     method: details.method || 'copy',
     sourceHash: details.sourceHash || '',
     installedHash: details.installedHash || '',
     installedAt: new Date().toISOString()
   };
+  const index = list.findIndex((info) => info.dir === details.dir);
+  if (index === -1) list.push(entry);
+  else list[index] = { ...list[index], ...entry };
+}
+
+export function removeInstallation(state, slug, platformName, dir) {
+  const record = state.skills[slug];
+  if (!record?.platforms?.[platformName]) return;
+  const list = record.platforms[platformName].filter((info) => info.dir !== dir);
+  if (list.length) record.platforms[platformName] = list;
+  else delete record.platforms[platformName];
+  if (Object.keys(record.platforms).length === 0) delete state.skills[slug];
 }
 
 export function removeInstall(state, slug, platformName) {
@@ -147,8 +215,9 @@ export function removeInstall(state, slug, platformName) {
   if (Object.keys(record.platforms).length === 0) delete state.skills[slug];
 }
 
-export function backupPath(platformName, slug) {
-  return path.join(backupsRoot(), platformName, `${slug}-${timestamp()}`);
+export function backupPath(platformName, slug, dir = '') {
+  const suffix = dir ? `-${crypto.createHash('sha1').update(dir).digest('hex').slice(0, 8)}` : '';
+  return path.join(backupsRoot(), platformName, `${slug}${suffix}-${timestamp()}`);
 }
 
 export async function pruneBackups(keep = 3) {

@@ -134,14 +134,32 @@ async function downloadTarball(repo, target) {
   }
 }
 
-export async function ensureRepo(repo, { paths = [], offline = false } = {}) {
+export function missingRequestedPaths(target, paths) {
+  if (!paths.length) return false;
+  return paths.some((item) => {
+    const dir = item ? path.join(target, item) : target;
+    return !fs.existsSync(path.join(dir, 'SKILL.md'));
+  });
+}
+
+export async function ensureRepo(repo, { paths = [], offline = false, refresh = false } = {}) {
   const target = repoDir(repo);
   if (fs.existsSync(path.join(target, '.git'))) {
     await addSparsePaths(repo, paths);
+    // A cached clone can be older than the skill the caller is asking for.
+    // Fetch only when the requested path is missing, or when --refresh is explicit.
+    if ((refresh || missingRequestedPaths(target, paths)) && !offline) {
+      await updateRepo(repo, { offline });
+      await addSparsePaths(repo, paths);
+    }
     return target;
   }
   if (fs.existsSync(target) && fs.readdirSync(target).length > 0 && !fs.existsSync(path.join(target, '.git'))) {
-    // Existing tarball cache; treat as usable.
+    // Existing tarball cache; treat as usable unless the caller asks to refresh.
+    if ((refresh || missingRequestedPaths(target, paths)) && !offline) {
+      await updateRepo(repo, { offline });
+      await addSparsePaths(repo, paths);
+    }
     return target;
   }
   if (offline) throw new Error(`--offline 但本地没有 ${repo} 的缓存`);

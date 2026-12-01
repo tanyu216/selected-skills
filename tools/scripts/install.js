@@ -174,7 +174,7 @@ async function writeSkillCopy({ sourceDir, tempDest, slug, summary, root, repoRo
 }
 
 async function moveToBackup(platformName, slug, destDir) {
-  const target = backupPath(platformName, slug);
+  const target = backupPath(platformName, slug, destDir);
   await ensureDir(path.dirname(target));
   await fsp.rename(destDir, target);
   return target;
@@ -190,6 +190,7 @@ export async function installSkills({
   dryRun = false,
   force = false,
   offline = false,
+  refresh = false,
   includeCollections = false,
   existingState = null,
   onProgress = () => {}
@@ -209,7 +210,7 @@ export async function installSkills({
     }
     for (const [repo, paths] of preRepos) {
       try {
-        await ensureRepo(repo, { paths: [...new Set(paths)], offline });
+        await ensureRepo(repo, { paths: [...new Set(paths)], offline, refresh });
       } catch (error) {
         preWarnings.push(`仓库 ${repo} 准备失败: ${error.message}`);
       }
@@ -252,7 +253,7 @@ export async function installSkills({
       continue;
     }
     try {
-      await ensureRepo(repo, { paths: [...new Set(paths)], offline });
+      await ensureRepo(repo, { paths: [...new Set(paths)], offline, refresh });
       const lfsWarnings = await repoHasSubmodulesOrLfs(repo);
       result.warnings.push(...lfsWarnings.map((item) => `${repo}: ${item}`));
       result.repos.push(repo);
@@ -323,6 +324,8 @@ export async function installSkills({
         continue;
       }
       const destDir = path.join(destRoot, spec.slug);
+      const installScope = dest ? 'custom' : scope;
+      const installCwd = !dest && scope === 'project' ? path.resolve(cwd) : null;
       const realKey = realDestKey(destDir);
       const destKey = `${platformName}:${realKey}`;
       if (destinationKeys.has(destKey) || destinationKeys.has(realKey)) continue;
@@ -343,6 +346,8 @@ export async function installSkills({
           repo: spec.repo,
           path: spec.path,
           platform: platformName,
+          scope: installScope,
+          cwd: installCwd,
           dir: destDir,
           source: sourceDir,
           method: action,
@@ -401,6 +406,8 @@ export async function installSkills({
           path: spec.path,
           root: Boolean(spec.root),
           platform: platformName,
+          scope: installScope,
+          cwd: installCwd,
           dir: destDir,
           source: sourceDir,
           method: action,

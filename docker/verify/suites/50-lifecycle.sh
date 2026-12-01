@@ -10,6 +10,9 @@ expect_exit 0 "安装用于生命周期测试" \
   installer install --skills pdf,docx --platform claude,codex --no-deps --yes --offline --json
 assert_json_eq "$WS/last.out" "d.installed.length" "4" "初始安装 4 个目标"
 
+expect_exit 0 "check 已安装 skill" installer check --platform claude --skills pdf --json
+assert_json_eq "$WS/last.out" "d.skills.includes('pdf')" "true" "check 读取到 pdf"
+
 expect_exit 0 "doctor --json" installer doctor --json
 assert_json_eq "$WS/last.out" "d.stateSkills" "2" "doctor 读取到 2 个已安装 skill"
 assert_json_eq "$WS/last.out" "d.detectedPlatforms.includes('claude')" "true" "doctor 检测到 claude"
@@ -35,6 +38,10 @@ assert_json_eq "$WS/last.out" "d.failed.length" "0" "--force update 没有失败
 
 expect_exit 0 "list --installed --json" installer list --installed --json
 assert_json_eq "$WS/last.out" "d.length" "2" "list 只列出已安装 skill"
+
+expect_exit 0 "uninstall --dry-run" installer uninstall --platform claude --skills pdf --dry-run --json
+assert_json_eq "$WS/last.out" "d.removed[0].dryRun" "true" "dry-run 标记"
+assert_file "$HOME/.claude/skills/pdf/SKILL.md" "dry-run 未删除"
 
 expect_exit 0 "按平台卸载单个 skill" \
   installer uninstall --platform claude --skills pdf --yes --json

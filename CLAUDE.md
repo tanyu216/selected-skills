@@ -27,6 +27,7 @@ SKILLS_NETWORK_TESTS=1 npm test
 # 源码方式运行安装器
 node tools/bin/selected-skills.js install --platform claude --scenario general
 npx . install --platform claude --dry-run
+node tools/bin/selected-skills.js check --platform claude --skills tavily-search
 
 # 发布包内容检查
 npm pack --dry-run
@@ -82,10 +83,11 @@ scenarios/*.md (frontmatter.skills) ──buildSelection()──► selected spe
 - [tools/scripts/scenarios.js](tools/scripts/scenarios.js)：合并 `--scenario` / `--category` / `--skills` / `--all`，处理去重、来源冲突与合集提示。
 - [tools/scripts/install.js](tools/scripts/install.js)：按仓库分组 clone，规范化上游 `SKILL.md`，处理越界引用、嵌套 skill、copy/link 回退与 `--force` 备份。
 - [tools/scripts/git.js](tools/scripts/git.js)：上游缓存位于 `<SELECTED_SKILLS_HOME>/sources/github.com/<owner>/<repo>`；优先 sparse clone，无 git 时回退 GitHub tarball。
-- [tools/scripts/state.js](tools/scripts/state.js)：`state.json` 记录每个平台目录的 `sourceHash` / `installedHash`；`update`/`uninstall` 用 hash 判断用户是否改过文件，默认不覆盖、不删除。
+- [tools/scripts/state.js](tools/scripts/state.js)：`state.json` 的 `platforms.<platform>` 是安装记录数组，同一平台可同时记录 global / project / custom 多个目录；每条记录有 `scope`、`cwd`、`dir` 与 `sourceHash` / `installedHash`。`update`/`uninstall` 用 hash 判断用户是否改过文件，默认不覆盖、不删除。
 - [tools/scripts/update.js](tools/scripts/update.js)：`update` 刷新已装内容，`sync --collections` 补齐/裁剪合集的子 skill，`uninstall` 依据 state 删除。
+- [tools/scripts/checks.js](tools/scripts/checks.js)：`check` 读取已安装记录，检查 CLI 依赖、key、`platformChecks`（Claude settings hooks、Codex hooks.json、pi extension）与手动提示；只读，不安装、不写盘。
 - [tools/scripts/frontmatter.js](tools/scripts/frontmatter.js)：极简 YAML 子集解析器（无第三方依赖）。安装时把上游 `name` 改成目录 slug，缺失的 `description` 用卡片 `summary` 补。
-- [tools/installer/dependencies.json](tools/installer/dependencies.json)：skill → 依赖、依赖 → key、合集 key bundle、框架提示的唯一清单；`deps.js` / `keys.js` 只执行这里声明且可检测的命令。
+- [tools/installer/dependencies.json](tools/installer/dependencies.json)：skill → 依赖、依赖 → key、合集 key bundle、框架提示以及 `platformChecks` 的唯一清单；`deps.js` / `keys.js` / `checks.js` 只执行这里声明且可检测的命令。
 
 ### 选择语义（容易踩坑）
 
