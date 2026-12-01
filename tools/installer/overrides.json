@@ -1,6 +1,11 @@
 {
   "schemaVersion": 1,
   "entries": {
+    "selected-skills": {
+      "kind": "local",
+      "path": "runtime-skills/selected-skills",
+      "reason": "安装器内置的维护 skill；场景/分类安装默认注入，随安装包本地复制，不走 GitHub 克隆。"
+    },
     "remotion": {
       "kind": "framework",
       "repo": "remotion-dev/remotion",

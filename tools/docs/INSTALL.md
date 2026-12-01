@@ -64,7 +64,7 @@ selected-skills install --platform claude --scenario data-analysis,quant
 # 按分类
 selected-skills install --platform claude --category data,quant
 
-# 全部可独立安装的 skill（当前 133 个）
+# 全部可独立安装的 skill（当前 134 个）
 selected-skills install --platform claude --all --yes
 
 # 精确指定
@@ -81,6 +81,8 @@ selected-skills install --platform claude --all --dry-run
 ```
 
 合集包（`mattpocock-skills`、`awesome-gamedev-agent-skills`、`meerkat-taskpanel`、`knowledge-work-plugins-data`、`claude-trading-skills`）默认不展开，需要显式加 `--include-collections`。
+
+按 `--scenario` 或 `--category` 安装时会默认附带 `selected-skills` 维护 skill；显式 `--skills` 保持精确安装，不会自动添加。它随安装包本地复制，不需要额外 clone，离线也能用。它是 command-only（`disable-model-invocation: true`），安装后需要显式调用 `/selected-skills` 或明确点名，不会自动发现或加载。
 
 ## 依赖与 key
 
@@ -143,7 +145,7 @@ selected-skills doctor --check-updates --json
 └── logs/last-install.json             # 最近一次安装日志
 ```
 
-`state.json` 是卸载与更新判断的依据；不要手动编辑。
+`state.json` 是卸载与更新判断的依据；不要手动编辑。内置的 `selected-skills` 在 state 里记为 `repo: "local"`，`update` 会随安装包版本重新复制，`uninstall` 与其他 skill 一样处理。它的 SKILL.md 带 `disable-model-invocation: true`，只由用户显式调用。
 
 ## 故障排查
 

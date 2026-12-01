@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { toolPath, readJson, ensureDir, copySkillDir, hashDir, listSkillDirs, isValidSlug, isPathInside, dirSize, formatBytes } from './util.js';
+import { toolPath, localSkillDir, readJson, ensureDir, copySkillDir, hashDir, listSkillDirs, isValidSlug, isPathInside, dirSize, formatBytes } from './util.js';
 import { normalizeSkillMd, descriptionWarning, splitFrontmatter } from './frontmatter.js';
 import { repoDir, ensureRepo, repoHasSubmodulesOrLfs } from './git.js';
 import { loadSharedPaths } from './sources.js';
@@ -200,7 +200,7 @@ export async function installSkills({
   if (!dryRun) {
     const preRepos = new Map();
     for (const spec of selected) {
-      if (!spec.repo || spec.kind === 'framework' || spec.kind === 'unresolved') continue;
+      if (!spec.repo || spec.kind === 'framework' || spec.kind === 'unresolved' || spec.local) continue;
       if (!preRepos.has(spec.repo)) preRepos.set(spec.repo, []);
       const list = preRepos.get(spec.repo);
       if (spec.kind === 'collection') list.push(...(spec.paths || []));
@@ -239,6 +239,7 @@ export async function installSkills({
   // Group by repo so each repo is cloned once.
   const repoPaths = new Map();
   for (const spec of skills) {
+    if (spec.local) continue;
     if (!repoPaths.has(spec.repo)) repoPaths.set(spec.repo, []);
     repoPaths.get(spec.repo).push(spec.path || '');
     repoPaths.get(spec.repo).push(...(sharedPaths[spec.repo] || []));
@@ -269,10 +270,12 @@ export async function installSkills({
     }
   };
   for (const spec of skills) {
-    const ready = repoReady.get(spec.repo);
+    const ready = spec.local ? { ok: true } : repoReady.get(spec.repo);
     if (!ready?.ok) continue;
 
-    const sourceDir = spec.path ? path.join(repoDir(spec.repo), spec.path) : repoDir(spec.repo);
+    const sourceDir = spec.local
+      ? localSkillDir(spec.path)
+      : spec.path ? path.join(repoDir(spec.repo), spec.path) : repoDir(spec.repo);
     if (!dryRun && !fs.existsSync(path.join(sourceDir, 'SKILL.md'))) {
       result.failed.push({ slug: spec.slug, platform: null, error: `上游缺少 SKILL.md: ${spec.path || '.'}` });
       continue;
@@ -293,7 +296,10 @@ export async function installSkills({
       try { sourceHash = await hashDir(sourceDir); } catch { sourceHash = ''; }
     }
 
-    let linkable = method === 'link' && !spec.root;
+    let linkable = method === 'link' && !spec.root && !spec.local;
+    if (spec.local && method === 'link') {
+      result.warnings.push(`${spec.slug}: 内置本地 skill 使用 copy（避免链接到安装包路径）`);
+    }
     if (linkable && !dryRun) {
       try {
         const { data } = splitFrontmatter(fs.readFileSync(path.join(sourceDir, 'SKILL.md'), 'utf8'));
@@ -331,6 +337,11 @@ export async function installSkills({
       if (dryRun) {
         result.installed.push({
           slug: spec.slug,
+          name: spec.name,
+          kind: spec.kind,
+          local: Boolean(spec.local),
+          repo: spec.repo,
+          path: spec.path,
           platform: platformName,
           dir: destDir,
           source: sourceDir,
@@ -364,7 +375,7 @@ export async function installSkills({
             tempRootUsed = tempRoot;
             const tempDest = path.join(tempRoot, spec.slug);
             await fsp.rm(tempDest, { recursive: true, force: true });
-            const copyWarnings = await writeSkillCopy({ sourceDir, tempDest, slug: spec.slug, summary: spec.summary, root: Boolean(spec.root), repoRoot: repoDir(spec.repo) });
+            const copyWarnings = await writeSkillCopy({ sourceDir, tempDest, slug: spec.slug, summary: spec.summary, root: Boolean(spec.root), repoRoot: spec.local ? null : repoDir(spec.repo) });
             result.warnings.push(...copyWarnings);
             await fsp.rename(tempDest, destDir);
             await fsp.rm(tempRoot, { recursive: true, force: true }).catch(() => {});
@@ -374,7 +385,7 @@ export async function installSkills({
           tempRootUsed = tempRoot;
           const tempDest = path.join(tempRoot, spec.slug);
           await fsp.rm(tempDest, { recursive: true, force: true });
-          const copyWarnings = await writeSkillCopy({ sourceDir, tempDest, slug: spec.slug, summary: spec.summary, root: Boolean(spec.root), repoRoot: repoDir(spec.repo) });
+          const copyWarnings = await writeSkillCopy({ sourceDir, tempDest, slug: spec.slug, summary: spec.summary, root: Boolean(spec.root), repoRoot: spec.local ? null : repoDir(spec.repo) });
           result.warnings.push(...copyWarnings.map((item) => `${spec.slug}@${platformName}: ${item}`));
           await fsp.rename(tempDest, destDir);
           await fsp.rm(tempRoot, { recursive: true, force: true }).catch(() => {});
@@ -384,6 +395,8 @@ export async function installSkills({
         result.installed.push({
           slug: spec.slug,
           name: spec.name,
+          kind: spec.kind,
+          local: Boolean(spec.local),
           repo: spec.repo,
           path: spec.path,
           root: Boolean(spec.root),

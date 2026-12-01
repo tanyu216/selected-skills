@@ -18,9 +18,9 @@ test('there are ten scenarios with skill lists', () => {
   for (const scenario of scenarios) assert.ok(scenario.skills.length > 0, `${scenario.slug} has no skills`);
 });
 
-test('--all selects 133 skills and 6 frameworks, no unresolved items', () => {
+test('--all selects 134 skills and 6 frameworks, no unresolved items', () => {
   const result = selection({ all: true });
-  assert.equal(result.selected.filter((spec) => spec.kind === 'skill').length, 133);
+  assert.equal(result.selected.filter((spec) => spec.kind === 'skill').length, 134);
   assert.equal(result.selected.filter((spec) => spec.kind === 'framework').length, 6);
   assert.equal(result.unresolved.length, 0);
   assert.equal(result.selected.filter((spec) => spec.kind === 'collection').length, 0);
@@ -28,16 +28,16 @@ test('--all selects 133 skills and 6 frameworks, no unresolved items', () => {
 
 test('scenario counts resolve completely', () => {
   const expectations = {
-    'data-analysis': 18,
-    quant: 30,
-    'frontend-development': 13,
-    development: 17,
-    'agent-workflow': 13,
-    'video-production': 11,
-    general: 12,
-    'product-prototype': 11,
-    'game-development': 15,
-    specialized: 3
+    'data-analysis': 19,
+    quant: 31,
+    'frontend-development': 14,
+    development: 18,
+    'agent-workflow': 14,
+    'video-production': 12,
+    general: 13,
+    'product-prototype': 12,
+    'game-development': 16,
+    specialized: 4
   };
   for (const [name, count] of Object.entries(expectations)) {
     const result = selection({ scenarios: [name] });
@@ -55,7 +55,9 @@ test('quant scenario includes framework hints and the trading extras', () => {
 
 test('quant category has no standalone skills but surfaces its collection', () => {
   const result = selection({ categories: ['quant'] });
-  assert.equal(result.selected.filter((spec) => spec.kind === 'skill').length, 0);
+  const skills = result.selected.filter((spec) => spec.kind === 'skill' && spec.slug !== 'selected-skills');
+  assert.equal(skills.length, 0);
+  assert.ok(result.selected.some((spec) => spec.slug === 'selected-skills'));
   assert.equal(result.selected.filter((spec) => spec.kind === 'framework').length, 4);
   assert.deepEqual(result.collectionHints.map((spec) => spec.slug), ['claude-trading-skills']);
 });
@@ -64,4 +66,13 @@ test('catalog statistical-analysis wins over the data plugin copy', () => {
   const result = selection({ skills: ['statistical-analysis'] });
   const spec = result.selected.find((item) => item.slug === 'statistical-analysis');
   assert.equal(spec.repo, 'K-Dense-AI/scientific-agent-skills');
+});
+
+test('scenario and category installs include selected-skills; explicit skills do not', () => {
+  for (const options of [{ scenarios: ['general'] }, { categories: ['docs'] }]) {
+    const result = selection(options);
+    assert.ok(result.selected.some((spec) => spec.slug === 'selected-skills'), JSON.stringify(options));
+  }
+  const explicit = selection({ skills: ['pdf'] });
+  assert.ok(!explicit.selected.some((spec) => spec.slug === 'selected-skills'));
 });

@@ -3,17 +3,28 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { loadState, saveState, backupPath } from './state.js';
 import { repoDir, updateRepo, repoCommit, repoDirty } from './git.js';
-import { hashDir, runCapture } from './util.js';
+import { hashDir, runCapture, localSkillDir } from './util.js';
 import { refreshSkillCopy, expandCollection } from './install.js';
 import { buildSourceIndex } from './sources.js';
 
+function isLocalRecord(record) {
+  return record.repo === 'local' || record.local === true;
+}
+
+function recordSourceDir(record) {
+  if (isLocalRecord(record)) return localSkillDir(record.path);
+  return record.path ? path.join(repoDir(record.repo), record.path) : repoDir(record.repo);
+}
+
 function specFromRecord(record) {
+  const local = isLocalRecord(record);
   return {
     slug: record.slug,
     name: record.name || record.slug,
-    repo: record.repo,
+    repo: local ? 'local' : record.repo,
     path: record.path || '',
     kind: 'skill',
+    local,
     source: record.source || '',
     license: record.license || 'unknown',
     summary: '',
@@ -23,7 +34,7 @@ function specFromRecord(record) {
 
 export async function checkUpdates(state = loadState(), { offline = false } = {}) {
   if (offline) return [];
-  const repos = [...new Set(Object.values(state.skills).map((item) => item.repo).filter(Boolean))];
+  const repos = [...new Set(Object.values(state.skills).map((item) => item.repo).filter((repo) => repo && repo !== 'local'))];
   const updates = [];
   for (const repo of repos) {
     const dir = repoDir(repo);
@@ -51,7 +62,7 @@ export async function updateInstallations({
 } = {}) {
   const result = { updated: [], skipped: [], failed: [], broken: [], userModified: [], repos: [], updates: [] };
   const skippedRepos = new Set();
-  const repos = [...new Set(Object.values(state.skills).map((item) => item.repo).filter(Boolean))];
+  const repos = [...new Set(Object.values(state.skills).map((item) => item.repo).filter((repo) => repo && repo !== 'local'))];
 
   if (check) {
     result.updates = await checkUpdates(state, { offline });
@@ -95,7 +106,7 @@ export async function updateInstallations({
       }
       continue;
     }
-    const sourceDir = record.path ? path.join(repoDir(record.repo), record.path) : repoDir(record.repo);
+    const sourceDir = recordSourceDir(record);
     if (!fs.existsSync(path.join(sourceDir, 'SKILL.md'))) {
       result.broken.push({ slug: record.slug, repo: record.repo, path: record.path });
       if (prune) {
@@ -158,7 +169,7 @@ export async function updateInstallations({
           root: !record.path,
           method: info.method,
           force: true,
-          repoRoot: repoDir(record.repo)
+          repoRoot: isLocalRecord(record) ? null : repoDir(record.repo)
         });
         info.sourceHash = sourceHash;
         info.installedHash = copy.installedHash || '';

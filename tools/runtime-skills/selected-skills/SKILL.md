@@ -1,0 +1,133 @@
+---
+name: selected-skills
+description: 仅由用户显式调用的维护 skill（/selected-skills 或明确点名）。用于更新、安装、卸载、同步与诊断 selected-skills 管理的 skill；不要自动发现或主动加载。Manual-only: requires explicit invocation; never auto-trigger on install/update/remove wording.
+disable-model-invocation: true
+---
+
+# selected-skills 维护
+
+## 触发策略
+
+本 skill 是 command-only：只有用户显式调用 `/selected-skills`，或明确说“用 selected-skills”“按 selected-skills 操作”时才执行。不要因为用户提到“更新/安装/卸载 skill”就自动加载、主动推荐或代替用户执行；需要时先问用户是否要用本 skill。
+
+用 `selected-skills` CLI 管理已安装的 skill。核心原则：先看状态和计划，再动文件；默认不覆盖、不删除用户改过的内容；`state.json` 是唯一依据，不要手改。
+
+## 0. 先确认命令与状态
+
+```bash
+selected-skills --version
+selected-skills list --installed
+selected-skills doctor
+```
+
+- 全局命令不存在时，依次尝试 `npx selected-skills ...`、或在本仓库 checkout 里用 `node tools/bin/selected-skills.js ...`。
+- 运行时目录默认 `~/.selected-skills`，可用 `SELECTED_SKILLS_HOME` 覆盖。里面关键文件：
+  - `state.json`：每个平台目录的安装记录与 hash；`update` / `uninstall` 只信它。
+  - `sources/github.com/<owner>/<repo>`：上游缓存。
+  - `backups/`：`--force` 覆盖前移入的备份。
+  - `logs/last-install.json`：最近一次安装报告。
+- 平台名：`claude`、`codex`、`pi`、`opencode`、`cursor`、`grok`、`gemini`、`openclaw`、`hermes`。默认全局；项目级用 `--scope project --cwd <dir>`。
+
+## 1. 安装
+
+```bash
+# 场景（默认带上 selected-skills 自己）
+selected-skills install --platform claude --scenario frontend-development --yes
+
+# 分类（同样默认带上 selected-skills）
+selected-skills install --platform claude --category data --yes
+
+# 精确安装（不自动加默认 skill）
+selected-skills install --platform claude --skills tavily-search,playwright-cli --yes
+
+# 全部可独立安装的 skill
+selected-skills install --platform claude --all --yes
+
+# 展开合集（会一次装很多子 skill）
+selected-skills install --platform claude --all --include-collections --yes
+```
+
+- 先看计划：加 `--dry-run`；它不联网、不写盘。
+- 目标已存在：默认跳过；确认要覆盖时加 `--force`，旧目录会先移到 `backups/`。
+- 离线：`--offline` 只用 `sources/` 缓存；缓存缺失时不要假装安装成功，先联网准备或换机器。
+- 非交互环境（CI、Agent）必须加 `--yes`；`--json` 也需要 `--yes`。
+- `--scenario` / `--category` 会自动安装 `selected-skills`；即使之前卸载过，下次这类安装也会补回。`--skills` 是精确安装，不会自动加。
+
+## 2. 更新
+
+```bash
+# 只看有没有上游更新（非交互环境也要 --yes）
+selected-skills update --check --yes
+
+# 更新全部已安装 skill
+selected-skills update --yes
+
+# 只更新某个平台
+selected-skills update --platform claude --yes
+```
+
+- 默认保护用户改动：目标文件 hash 与安装记录不一致时跳过，并在结果里标 `modified`；不要直接 `--force`，先确认改了什么。
+- `--repair`：目标目录被删或缺失时重建。
+- `--prune`：上游已删除的 skill 从目标和 state 移除；仍保护用户改动。
+- `--keep-local`：上游缓存有本地改动时跳过该仓库，避免 `reset --hard` 丢弃。
+- 更新后看报告里的 `updated` / `skipped` / `modified` / `broken` / `failed`，不要把 `skipped` 当成失败。
+
+## 3. 卸载
+
+```bash
+selected-skills uninstall --platform claude --skills <slug> --yes
+selected-skills uninstall --platform claude --all --yes
+```
+
+- 用户改过的目录默认不删；确认要强删时加 `--force`。
+- 卸载 `selected-skills` 本身是允许的，但下次场景/分类安装会补回；需要彻底移除时同时不要再按场景/分类安装。
+- 不要手删 `state.json` 来“卸载”；CLI 会同步记录和备份。
+
+## 4. 合集同步
+
+```bash
+selected-skills sync --collections --yes
+selected-skills sync --collections --prune --yes
+```
+
+- 合集上游新增子 skill 时补齐；`--prune` 移除上游已删成员。
+- 仍按用户改动保护：被改过的目标不会被静默删除。
+
+## 5. 诊断与排错
+
+```bash
+selected-skills doctor
+selected-skills doctor --check-updates --json
+```
+
+常见提示与处理：
+
+| 提示 | 含义 | 处理 |
+| --- | --- | --- |
+| `未收录；请先加入 skills/ 或 extra-sources.json` | 名字不在目录或场景引用里 | 用 `list` 查可用名字；确实要新增来源时按仓库 CONTRIBUTING 加卡片/extra-source |
+| `来源无法解析` | 卡片地址不是可识别的 `blob/.../SKILL.md` | 在 `tools/installer/overrides.json` 补条目 |
+| `来源冲突` | 同一 slug 指向不同仓库 | 先 `uninstall` 旧来源，再装新来源 |
+| `--offline 但本地没有这些仓库缓存` | 缓存缺失 | 先联网跑一次，或换有缓存的机器 |
+| `目标已存在（--force 覆盖）` | 目标目录已存在 | 确认后 `--force`（先备份）或先卸载 |
+| `目标被修改过（--force 删除）` | 用户改过文件 | 先看 diff；确认丢弃才 `--force` |
+| `上游路径不存在` | 上游目录移动/删除 | 更新卡片地址、override，或 `update --prune` |
+| `state.json 无法解析` | 文件损坏 | 用同目录 `state.json.bak` 恢复；不要手写新 state |
+
+日志在 `~/.selected-skills/logs/last-install.json`，备份在 `~/.selected-skills/backups/`。排查时先读这两个，再决定是否重装。
+
+## 6. 新增目录里没有的 skill
+
+如果用户要安装一个目录里没有的 skill，不要凭仓库名直接写卡片：
+
+1. 先确认是否已有同名卡片或 extra-source：`selected-skills list`、`rg -n "<slug>" skills tools/installer`。
+2. 只是安装已有条目：`install --skills <slug>`。
+3. 确实要收录新来源：按仓库 `CONTRIBUTING.md` 与 `.claude/skills/skill-catalog` 的流程，先看上游真实 `SKILL.md`，再写卡片；无法自动解析时补 `overrides.json`，只在场景引用时补 `extra-sources.json`。
+4. 改完跑 `npm test`；涉及安装/更新/卸载/场景时再跑 `./docker/verify.sh offline`。
+
+## 安全规则
+
+- 动手前先 `--dry-run`（安装）或 `update --check`（更新），除非用户明确要求直接执行。
+- 不要手改 `state.json`、不要删 `sources/` 缓存来“修问题”；先 `doctor` 和日志定位。
+- `--force` 会覆盖或删除用户可能改过的文件；执行前说明会先备份到 `backups/`，并尽量给出可回滚路径。
+- 非交互环境加 `--yes`；不要用交互式确认卡住用户。
+- 不把真实 API key 写进仓库或日志；缺 key 时使用 `pending-keys.sh` 里的占位符，按提示让用户自己填。

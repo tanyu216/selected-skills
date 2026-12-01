@@ -8,13 +8,13 @@ seed_general_sources
 
 expect_exit 0 "按分类安装 docs" \
   installer install --category docs --platform claude --no-deps --yes --offline --json
-assert_json_eq "$WS/last.out" "d.installed.length" "4" "docs 分类包含 4 个 skill"
+assert_json_eq "$WS/last.out" "d.installed.length" "5" "docs 分类包含 5 个 skill"
 assert_json_eq "$WS/last.out" "d.installed.map((i) => i.slug).sort().join(',')" \
-  "docx,pdf,pptx,xlsx" "docs 分类内容正确"
+  "docx,pdf,pptx,selected-skills,xlsx" "docs 分类内容正确"
 
 expect_exit 0 "按场景安装 general" \
   installer install --scenario general --platform codex --no-deps --yes --offline --json
-assert_json_eq "$WS/last.out" "d.installed.length" "12" "general 场景包含 12 个 skill"
+assert_json_eq "$WS/last.out" "d.installed.length" "13" "general 场景包含 13 个 skill"
 assert_json_eq "$WS/last.out" "d.failed.length" "0" "场景内所有来源均可解析"
 
 expect_exit 0 "重复 slug 自动去重" \

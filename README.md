@@ -95,6 +95,7 @@ selected-skills/
 | research | [tavily-search](skills/research/tavily-search.md) | 用 Tavily 做面向 LLM 的网页搜索，并覆盖提取、站点地图与抓取。 | [Tavily Search](https://github.com/tavily-ai/skills) |
 | agent | [meerkat-taskpanel](skills/agent/meerkat-taskpanel.md) | 面向 AI Agent 团队的本机任务看板：卡片流转、交付报告、独立审查与 supervisor 调度。 | [Meerkat TaskPanel](https://github.com/tanyu216/meerkat-taskpanel) |
 | agent | [skill-creator](skills/agent/skill-creator.md) | 创建、评测、迭代优化并打包 skill 的元 skill。 | [Skill Creator](https://github.com/anthropics/skills) |
+| meta | [selected-skills](skills/meta/selected-skills.md) | 仅由用户显式调用的维护入口，负责更新、安装、卸载与诊断 selected-skills 管理的 skill。 | [Selected Skills](https://github.com/tanyu216/selected-skills) |
 
 ## 场景
 
@@ -111,7 +112,7 @@ selected-skills/
 | [数据分析（清洗、统计、可视化）](scenarios/data-analysis.md) | 数据清洗、统计分析、可视化与交付校验 | tavily-search · tavily-research · xlsx · polars · exploratory-data-analysis · statistical-analysis · data-visualization |
 | [量化研究（因子、回测、交易流程）](scenarios/quant.md) | 因子研究、策略回测、组合与交易流程 | qlib · alphalens-reloaded · optuna · backtest-expert · manifoldbt-backtester · tradingagents · trading-skills-navigator · vcp-screener · edge-pipeline-orchestrator · residual-edge-analyzer |
 | [智能体场景（任务看板、工作流）](scenarios/agent-workflow.md) | 智能体协作、任务看板与交接 | setup-meerkat · meerkat · jobs/linus/turing · reviewer · meerkat-chat · handoff |
-| [其他/专业场景](scenarios/specialized.md) | meta：skill 创建、安装与优化 | skill-creator · writing-for-agents |
+| [其他/专业场景](scenarios/specialized.md) | meta：skill 创建、安装与优化 | selected-skills · skill-creator · writing-for-agents |
 
 > 场景的 `skills:` 按具体 skill 列出；合集条目（如 `mattpocock-skills`、`awesome-gamedev-agent-skills`）要展开成实际用到的子 skill，不写合集名本身。`grilling` 适用于所有场景。
 
@@ -132,7 +133,7 @@ npx selected-skills@latest install --platform claude --all --yes
 bash install.sh install --platform claude --scenario general
 ```
 
-支持平台：`claude`、`codex`、`pi`、`opencode`、`cursor`、`grok`、`gemini`、`openclaw`、`hermes`。安装器会按需 clone 上游仓库、处理依赖与 API key，并支持 `update` / `sync` / `uninstall`。完整说明见 [tools/docs/INSTALL.md](tools/docs/INSTALL.md)。
+支持平台：`claude`、`codex`、`pi`、`opencode`、`cursor`、`grok`、`gemini`、`openclaw`、`hermes`。安装器会按需 clone 上游仓库、处理依赖与 API key，并支持 `update` / `sync` / `uninstall`。按场景或分类安装时会默认带上 `selected-skills` 维护 skill；显式 `--skills` 不会自动加。它是 command-only（`disable-model-invocation: true`），安装后要显式调用 `/selected-skills` 或明确点名，不会自动加载。完整说明见 [tools/docs/INSTALL.md](tools/docs/INSTALL.md)。
 
 ## 容器化安装验证与 CI/CD
 

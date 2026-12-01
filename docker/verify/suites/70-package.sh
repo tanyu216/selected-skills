@@ -35,7 +35,7 @@ assert_contains "$WS/last.out" "0.1.0" "发布包版本正确"
 
 expect_exit 0 "发布包可独立安装场景" \
   "$BIN" install --scenario general --platform claude --no-deps --yes --offline --json
-assert_json_eq "$WS/last.out" "d.installed.length" "12" "发布包使用自身 catalog 安装 12 个 skill"
+assert_json_eq "$WS/last.out" "d.installed.length" "13" "发布包使用自身 catalog 安装 13 个 skill"
 assert_file "$HOME/.claude/skills/pdf/SKILL.md" "发布包安装结果落盘"
 
 finish_suite

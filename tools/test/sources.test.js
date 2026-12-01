@@ -37,3 +37,12 @@ test('extra sources cover the scenario-only skills', () => {
   const overrides = loadOverrides();
   assert.equal(overrides['tradingagents'].kind, 'framework');
 });
+
+test('the bundled selected-skills source resolves locally', () => {
+  const index = buildSourceIndex();
+  const spec = index.get('selected-skills');
+  assert.equal(spec.kind, 'skill');
+  assert.equal(spec.local, true);
+  assert.equal(spec.repo, 'local');
+  assert.equal(spec.path, 'runtime-skills/selected-skills');
+});

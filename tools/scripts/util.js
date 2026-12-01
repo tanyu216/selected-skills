@@ -18,6 +18,12 @@ export function toolPath(...parts) {
   return path.join(TOOLS_ROOT, ...parts);
 }
 
+export function localSkillDir(relativePath) {
+  const safe = assertSafeRelativePath(relativePath, 'local skill path');
+  if (!safe) throw new Error('local skill path 不能为空');
+  return path.join(TOOLS_ROOT, safe);
+}
+
 export function homeDir() {
   return process.env.HOME || process.env.USERPROFILE || os.homedir();
 }

@@ -13,7 +13,7 @@ import { splitFrontmatter } from './frontmatter.js';
 import { updateInstallations, syncCollections, uninstall, checkUpdates } from './update.js';
 import { runWizard } from './wizard.js';
 import { isTTY, confirm, closePrompt } from './prompt.js';
-import { parseList, ensureDir, writeFileAtomic, commandExists, dataHome, homeDir } from './util.js';
+import { parseList, ensureDir, writeFileAtomic, commandExists, dataHome, homeDir, localSkillDir } from './util.js';
 import { repoCommit, repoDir } from './git.js';
 import { installReport, listReport, doctorReport } from './report.js';
 
@@ -126,7 +126,7 @@ async function commandInstall(options) {
   const noDeps = Boolean(options.noDeps);
   if (options.offline && !dryRun) {
     const missing = selection.selected
-      .filter((spec) => spec.repo && spec.kind !== 'framework')
+      .filter((spec) => spec.repo && spec.kind !== 'framework' && !spec.local)
       .map((spec) => spec.repo)
       .filter((repo, index, list) => list.indexOf(repo) === index)
       .filter((repo) => !fs.existsSync(repoDir(repo)));
@@ -195,8 +195,8 @@ async function commandInstall(options) {
           name: item.name,
           repo: item.repo,
           path: item.path,
-          kind: 'skill',
-          source: item.repo ? `https://github.com/${item.repo}` : item.source,
+          kind: item.kind || 'skill',
+          source: item.local ? 'bundled' : item.repo ? `https://github.com/${item.repo}` : item.source,
           license: item.license
         }, item.platform, {
           dir: item.dir,
@@ -367,6 +367,16 @@ async function commandDoctor(options) {
   if (state._corrupt) warnings.push(`state.json 无法解析（${state._corrupt}）；卸载/更新记录可能不可用`);
   if (state._recovered) warnings.push('state.json 已从 state.json.bak 恢复');
   for (const record of Object.values(state.skills)) {
+    if (record.repo === 'local' || record.local) {
+      try {
+        if (!fs.existsSync(path.join(localSkillDir(record.path), 'SKILL.md'))) {
+          warnings.push(`内置 skill 路径不存在: ${record.slug} (${record.path})`);
+        }
+      } catch (error) {
+        warnings.push(`内置 skill 路径无效: ${record.slug} (${error.message})`);
+      }
+      continue;
+    }
     const sourceDir = record.path ? path.join(repoDir(record.repo), record.path) : repoDir(record.repo);
     if (fs.existsSync(repoDir(record.repo)) && !fs.existsSync(path.join(sourceDir, 'SKILL.md'))) {
       warnings.push(`上游路径不存在: ${record.slug} (${record.repo}/${record.path || '.'})`);

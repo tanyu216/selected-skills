@@ -152,3 +152,31 @@ test('existing targets are skipped unless forced, then backed up', async () => {
   assert.equal(third.installed.length, 1);
   assert.ok(third.warnings.some((item) => item.includes('已备份')));
 });
+
+test('installs the bundled local skill without cloning a repo', async () => {
+  const f = fixture();
+  const dest = path.join(f.root, 'dest');
+  const result = await installSkills({
+    selected: [{
+      slug: 'selected-skills',
+      name: 'selected-skills',
+      kind: 'skill',
+      local: true,
+      repo: 'local',
+      path: 'runtime-skills/selected-skills',
+      source: 'bundled',
+      license: 'MIT',
+      summary: ''
+    }],
+    platforms: ['claude'],
+    dest
+  });
+
+  assert.equal(result.failed.length, 0);
+  assert.equal(result.installed.length, 1);
+  assert.equal(result.installed[0].local, true);
+  const skill = fs.readFileSync(path.join(dest, 'selected-skills', 'SKILL.md'), 'utf8');
+  assert.match(skill, /name: selected-skills/);
+  assert.match(skill, /description:/);
+  assert.match(skill, /^disable-model-invocation: true$/m);
+});

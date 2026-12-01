@@ -23,6 +23,9 @@ export function scenarioByName(entries = loadScenarios()) {
   return new Map(entries.map((entry) => [entry.slug, entry]));
 }
 
+// 场景/分类安装默认注入的维护入口；显式 --skills 保持精确安装。
+export const DEFAULT_SKILL_NAMES = ['selected-skills'];
+
 function sameSource(a, b) {
   return a.repo === b.repo && (a.path || '') === (b.path || '');
 }
@@ -105,6 +108,11 @@ export function buildSelection(options, { index, catalog = loadCatalog() } = {})
   }
 
   for (const name of options.skills || []) addByName(name);
+
+  const needsDefaults = (options.scenarios || []).length > 0 || (options.categories || []).length > 0;
+  if (needsDefaults) {
+    for (const name of DEFAULT_SKILL_NAMES) addByName(name);
+  }
 
   return {
     selected: [...selected.values()],

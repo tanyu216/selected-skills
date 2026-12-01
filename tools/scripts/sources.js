@@ -61,14 +61,16 @@ export function resolveCatalogEntry(entry, overrides = loadOverrides()) {
   };
   const override = overrides[entry.slug];
   if (override) {
+    const local = override.kind === 'local' || Boolean(override.local);
     const spec = {
       ...base,
-      kind: override.kind,
-      repo: override.repo,
+      kind: local ? 'skill' : override.kind,
+      repo: local ? 'local' : override.repo,
       ref: override.ref || 'HEAD',
       path: override.path || '',
       paths: override.paths || null,
       root: Boolean(override.root),
+      local,
       reason: override.reason || ''
     };
     validateSpec(spec);
@@ -114,6 +116,11 @@ export function specFromExtra(name, extra) {
 }
 
 function validateSpec(spec) {
+  if (spec.local) {
+    spec.path = assertSafeRelativePath(spec.path || '', 'local skill path');
+    if (!spec.path) throw new Error(`本地 skill ${spec.slug} 缺少 path`);
+    return;
+  }
   if (!spec.repo || !/^[^/\s]+\/[^/\s]+$/.test(spec.repo)) {
     throw new Error(`无效的上游仓库: ${spec.repo}`);
   }
@@ -144,7 +151,7 @@ export function collectUnresolved(index) {
 export function reposFromSpecs(specs) {
   const map = new Map();
   for (const spec of specs) {
-    if (!spec.repo || spec.kind === 'unresolved' || spec.kind === 'framework') continue;
+    if (!spec.repo || spec.kind === 'unresolved' || spec.kind === 'framework' || spec.local) continue;
     if (!map.has(spec.repo)) map.set(spec.repo, []);
     const list = map.get(spec.repo);
     if (spec.kind === 'collection') list.push(...spec.paths);

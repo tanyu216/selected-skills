@@ -89,9 +89,12 @@ scenarios/*.md (frontmatter.skills) ──buildSelection()──► selected spe
 
 ### 选择语义（容易踩坑）
 
-- spec 的 `kind` 有四种：`skill`、`framework`、`collection`、`unresolved`。
+- spec 的 `kind` 有四种：`skill`、`framework`、`collection`、`unresolved`；`local: true` 表示这个 skill 来自安装器包内，不是 GitHub 上游。
 - `framework` 只进报告和 `frameworkHints`，**不会被安装**；`unresolved` 会让 `doctor` 与 `--strict-scenarios` 失败。
 - `collection` 默认只给提示，必须加 `--include-collections` 才展开；`--all` 也不展开合集。合集必须由 override 提供 `paths`，安装时递归找出含 `SKILL.md` 的目录。
+- `local` 是安装器包内的 skill（`tools/runtime-skills/`），由 `overrides.json` 指向，不从 GitHub clone；`selected-skills` 就是这一类。
+- `selected-skills` 的 SKILL.md 带 `disable-model-invocation: true`：只由用户显式调用（`/selected-skills` 或明确点名），模型不得自动发现或加载。
+- `--scenario` / `--category` 安装会默认注入 `selected-skills`；显式 `--skills` 不会自动加，`--all` 会包含它。
 - `extra-sources.json` 的条目只有场景里才会被选中；`--all` 会包含它们。
 - 卡片 slug 与上游目录名不一定相同；安装目录名始终用卡片 slug，上游 `SKILL.md` 的 `name` 会被规范化成该 slug。
 - 同一 slug 指向不同仓库会直接报来源冲突；已安装同名但来源不同时会拒绝覆盖，要求先卸载。
@@ -114,7 +117,7 @@ scenarios/*.md (frontmatter.skills) ──buildSelection()──► selected spe
 2. 来源只指向默认分支/HEAD，不写 commit 或版本号；无法确认的许可证写 `unknown`，非 OSI 的写 `source-available`，不要冒充 MIT。
 3. 更新 [README.md](README.md) 的 Skill 索引，并把新 skill 补进至少一个已有场景的 `skills:` 列表。场景固定 10 个，不新增场景文件。
 4. 如果正文地址不能被 `sources.js` 解析，补 [tools/installer/overrides.json](tools/installer/overrides.json)；如果这个 skill 只在场景里引用、没有单独卡片，补 `extra-sources.json`。
-5. 改完数量后更新硬编码断言：[tools/test/scenarios.test.js](tools/test/scenarios.test.js) 中 `--all` 的 133 skills / 6 frameworks，以及各场景的 skill 计数；同时更新 [tools/docs/INSTALL.md](tools/docs/INSTALL.md) 里的「当前 133 个」。来源解析与 `extra-sources.json` 的完整性由 `sources.test.js` 约束。
+5. 改完数量后更新硬编码断言：[tools/test/scenarios.test.js](tools/test/scenarios.test.js) 中 `--all` 的 134 skills / 6 frameworks，以及各场景的 skill 计数；同时更新 [tools/docs/INSTALL.md](tools/docs/INSTALL.md) 里的「当前 134 个」。来源解析与 `extra-sources.json` 的完整性由 `sources.test.js` 约束。
 
 ### 卡片收录规则（CONTRIBUTING）
 
