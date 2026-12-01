@@ -25,7 +25,7 @@ Anthony Fu 的项目约定与工具链选择：新项目脚手架、ESLint / Pre
 
 ## 注意点
 
-这是上游 14 个 skill 中的总纲条目；`vue`、`nuxt`、`vite`、`vitest` 已单独收录，其余 `pnpm`、`unocss`、`pinia`、`nitro`、`vitepress` 与 `antfu-*` 工作流未单独收录。
+这是上游 15 个 skill 的总纲条目；`vue`、`nuxt`、`vite`、`vitest` 已单独收录，`pinia` 以前端开发场景的 extra-source 形式使用，其余 `pnpm`、`unocss`、`nitro`、`vitepress` 与 `antfu-*` 工作流未单独收录。
 
 ## 来源
 

@@ -28,6 +28,8 @@
     "claude-handoff": { "repo": "mattpocock/skills", "path": "skills/in-progress/claude-handoff" },
     "chief-of-staff": { "repo": "mattpocock/skills", "path": "skills/in-progress/chief-of-staff" },
 
+    "pinia": { "repo": "antfu/skills", "path": "skills/pinia" },
+
     "setup-meerkat": { "repo": "tanyu216/meerkat-taskpanel", "path": "skills/setup-meerkat" },
     "meerkat": { "repo": "tanyu216/meerkat-taskpanel", "path": "skills/meerkat" },
     "meerkat-chat": { "repo": "tanyu216/meerkat-taskpanel", "path": "skills/meerkat-chat" },
